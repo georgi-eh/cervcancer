@@ -59,7 +59,7 @@ if uploaded_file:
     
     with col1:
         st.subheader("Original Image")
-        st.image(image, use_column_width=True)
+        st.image(image, use_container_width=True)
     
     # Run analysis (use demo mode if no trained weights)
     with st.spinner("🔍 Analyzing image..."):
@@ -120,7 +120,7 @@ if uploaded_file:
     
     with col2:
         st.subheader("Analysis Result")
-        st.image(annotated, use_column_width=True)
+        st.image(annotated, use_container_width=True)
         if demo_mode:
             st.caption("⚠️ Demo visualization (simulated heatmap)")
     
