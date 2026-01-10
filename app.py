@@ -9,6 +9,16 @@ import io
 import tempfile
 import os
 
+# Demo mode configuration
+DEMO_RISK_SCORE_MIN = 15
+DEMO_RISK_SCORE_MAX = 85
+
+# Heatmap generation parameters
+HEATMAP_MIN_HOTSPOT_SIZE = 30
+HEATMAP_MAX_HOTSPOT_SIZE = 80
+HEATMAP_POSITION_MARGIN = 4  # Divisor for positioning hotspots away from edges
+OVERLAY_ALPHA = 0.4
+
 # Page config
 st.set_page_config(
     page_title="Cervical Cancer Risk Assessment",
@@ -97,7 +107,7 @@ if uploaded_file:
             demo_mode = True
             
             # Generate random but realistic risk score
-            risk_score = np.random.randint(15, 85)
+            risk_score = np.random.randint(DEMO_RISK_SCORE_MIN, DEMO_RISK_SCORE_MAX)
             
             # Create simple heatmap overlay
             img_array = np.array(image)
@@ -109,9 +119,11 @@ if uploaded_file:
             # Add some "hot spots" based on risk score
             num_spots = max(1, int(risk_score / 30))
             for _ in range(num_spots):
-                y = np.random.randint(h // 4, 3 * h // 4)
-                x = np.random.randint(w // 4, 3 * w // 4)
-                size = np.random.randint(30, 80)
+                y = np.random.randint(h // HEATMAP_POSITION_MARGIN, 
+                                     (HEATMAP_POSITION_MARGIN - 1) * h // HEATMAP_POSITION_MARGIN)
+                x = np.random.randint(w // HEATMAP_POSITION_MARGIN, 
+                                     (HEATMAP_POSITION_MARGIN - 1) * w // HEATMAP_POSITION_MARGIN)
+                size = np.random.randint(HEATMAP_MIN_HOTSPOT_SIZE, HEATMAP_MAX_HOTSPOT_SIZE)
                 
                 yy, xx = np.ogrid[:h, :w]
                 dist = np.sqrt((yy - y)**2 + (xx - x)**2)
@@ -127,11 +139,9 @@ if uploaded_file:
             heatmap_colored[:, :, 1] = ((1 - heatmap) * heatmap * 255 * 2).astype(np.uint8)  # Green channel
             
             # Blend with original image
-            overlay_alpha = 0.4
-            background_weight = 1 - overlay_alpha * heatmap[:, :, np.newaxis]
-            overlay_weight = overlay_alpha
+            background_weight = 1 - OVERLAY_ALPHA * heatmap[:, :, np.newaxis]
             annotated = (img_array * background_weight + 
-                        heatmap_colored * overlay_weight).astype(np.uint8)
+                        heatmap_colored * OVERLAY_ALPHA).astype(np.uint8)
     
     with col2:
         st.subheader("Analysis Result")

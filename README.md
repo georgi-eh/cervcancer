@@ -209,8 +209,11 @@ A simple web interface is available for easy image upload and analysis.
 ### Run Locally
 
 ```bash
-# Install web dependencies
+# Install web dependencies (includes PyTorch for real model inference)
 pip install -r requirements-web.txt
+
+# OR install minimal dependencies for demo mode only
+pip install -r requirements-demo.txt
 
 # Run the Streamlit app
 streamlit run app.py
@@ -236,8 +239,10 @@ The app will open in your browser at `http://localhost:8501`
 5. Render will automatically detect `render.yaml` and deploy
 
 Alternative deployment using the Render dashboard:
-- **Build Command**: `pip install -r requirements-web.txt`
+- **Build Command**: `pip install -r requirements-web.txt` (or `requirements-demo.txt` for demo-only)
 - **Start Command**: `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`
+
+**Note**: For faster deployment with smaller build size, use `requirements-demo.txt` which only supports demo mode without model inference.
 
 ### Deploy to Heroku
 
