@@ -6,6 +6,8 @@ import streamlit as st
 from PIL import Image
 import numpy as np
 import io
+import tempfile
+import os
 
 # Page config
 st.set_page_config(
@@ -67,16 +69,27 @@ if uploaded_file:
             # Try to use real model
             from diagnosis_agent import DiagnosisAgent
             
-            # Save uploaded file temporarily
-            temp_path = f"/tmp/uploaded_image.{uploaded_file.name.split('.')[-1]}"
-            with open(temp_path, 'wb') as f:
-                f.write(uploaded_file.getvalue())
+            # Validate file extension
+            allowed_extensions = ['png', 'jpg', 'jpeg']
+            file_ext = uploaded_file.name.split('.')[-1].lower()
+            if file_ext not in allowed_extensions:
+                raise ValueError(f"Invalid file extension: {file_ext}")
             
-            agent = DiagnosisAgent()
-            result = agent.analyze(temp_path)
-            risk_score = result.risk_score
-            annotated = result.annotated_image
-            demo_mode = False
+            # Create secure temporary file
+            with tempfile.NamedTemporaryFile(delete=False, suffix=f'.{file_ext}') as tmp_file:
+                tmp_file.write(uploaded_file.getvalue())
+                temp_path = tmp_file.name
+            
+            try:
+                agent = DiagnosisAgent()
+                result = agent.analyze(temp_path)
+                risk_score = result.risk_score
+                annotated = result.annotated_image
+                demo_mode = False
+            finally:
+                # Clean up temporary file
+                if os.path.exists(temp_path):
+                    os.unlink(temp_path)
             
         except Exception as e:
             # Demo mode - generate simulated results
@@ -114,9 +127,11 @@ if uploaded_file:
             heatmap_colored[:, :, 1] = ((1 - heatmap) * heatmap * 255 * 2).astype(np.uint8)  # Green channel
             
             # Blend with original image
-            alpha = 0.4
-            annotated = (img_array * (1 - alpha * heatmap[:, :, np.newaxis]) + 
-                        heatmap_colored * alpha).astype(np.uint8)
+            overlay_alpha = 0.4
+            background_weight = 1 - overlay_alpha * heatmap[:, :, np.newaxis]
+            overlay_weight = overlay_alpha
+            annotated = (img_array * background_weight + 
+                        heatmap_colored * overlay_weight).astype(np.uint8)
     
     with col2:
         st.subheader("Analysis Result")
