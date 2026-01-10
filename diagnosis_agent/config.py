@@ -75,3 +75,17 @@ AUGMENTATION_CONFIG = {
 
 # Device Configuration
 DEVICE = 'cuda'  # Will fallback to 'cpu' if CUDA not available
+
+# Training Configuration (extended)
+TRAINING_CONFIG = {
+    'batch_size': 16,
+    'learning_rate': 1e-4,
+    'num_epochs': 50,
+    'patience': 10,  # Early stopping patience
+    'weight_decay': 1e-5,
+    'scheduler_factor': 0.5,
+    'scheduler_patience': 5
+}
+
+# Bethesda classification classes
+BETHESDA_CLASSES = ['NILM', 'ASC-US', 'LSIL', 'ASC-H', 'HSIL', 'AGC', 'AIS', 'SCC']

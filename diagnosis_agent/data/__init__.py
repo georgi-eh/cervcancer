@@ -9,7 +9,8 @@ from .preprocessing import (
     preprocess_for_model,
     enhance_contrast,
     remove_background,
-    stain_normalization
+    stain_normalization,
+    ImagePreprocessor
 )
 from .transforms import (
     RandomRotate,
@@ -41,6 +42,7 @@ __all__ = [
     'enhance_contrast',
     'remove_background',
     'stain_normalization',
+    'ImagePreprocessor',
     'RandomRotate',
     'RandomFlip',
     'RandomBrightness',
