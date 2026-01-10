@@ -1,0 +1,9 @@
+streamlit>=1.28.0
+pillow>=10.0.0
+numpy>=1.24.0
+# PyTorch dependencies - required for real model inference
+# For demo-only deployment, these can be omitted to reduce size
+torch>=2.0.0
+torchvision>=0.15.0
+opencv-python-headless>=4.8.0
+matplotlib>=3.7.0
