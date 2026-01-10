@@ -122,8 +122,12 @@ def get_classifier(num_classes=NUM_CLASSES, pretrained_path=None):
     
     if pretrained_path and os.path.exists(pretrained_path):
         try:
-            state_dict = torch.load(pretrained_path, map_location='cpu')
-            model.load_state_dict(state_dict)
+            checkpoint = torch.load(pretrained_path, map_location='cpu')
+            # Handle both full checkpoint and state_dict only
+            if isinstance(checkpoint, dict) and 'model_state_dict' in checkpoint:
+                model.load_state_dict(checkpoint['model_state_dict'])
+            else:
+                model.load_state_dict(checkpoint)
             print(f"Loaded classifier weights from {pretrained_path}")
         except Exception as e:
             print(f"Warning: Could not load classifier weights: {e}")

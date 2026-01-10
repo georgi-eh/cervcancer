@@ -192,3 +192,36 @@ def stain_normalization(image, target_mean=[0.6, 0.4, 0.6]):
     normalized = (normalized.clip(0, 1) * 255).astype(np.uint8)
     
     return normalized
+
+
+class ImagePreprocessor:
+    """Preprocessor for medical images."""
+    
+    def __init__(self, target_size=(224, 224), 
+                 mean=[0.485, 0.456, 0.406], 
+                 std=[0.229, 0.224, 0.225]):
+        self.target_size = target_size
+        self.mean = mean
+        self.std = std
+    
+    def preprocess(self, image):
+        """Preprocess a PIL Image or numpy array."""
+        if isinstance(image, str):
+            image = Image.open(image).convert('RGB')
+        
+        original = image.copy() if isinstance(image, Image.Image) else Image.fromarray(image)
+        
+        # Resize
+        image = image.resize(self.target_size) if isinstance(image, Image.Image) else Image.fromarray(image).resize(self.target_size)
+        
+        # Convert to tensor
+        image_array = np.array(image).astype(np.float32) / 255.0
+        image_array = (image_array - np.array(self.mean)) / np.array(self.std)
+        tensor = torch.from_numpy(image_array).permute(2, 0, 1).float().unsqueeze(0)
+        
+        return tensor, original
+    
+    def preprocess_from_path(self, image_path):
+        """Load and preprocess image from file path."""
+        image = Image.open(image_path).convert('RGB')
+        return self.preprocess(image)
