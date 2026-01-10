@@ -1,111 +1,100 @@
 """
-U-Net architecture for cell/lesion segmentation.
+U-Net model for segmentation and localization of suspicious regions
 """
+
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 
 class DoubleConv(nn.Module):
-    """Double convolution block: Conv -> BN -> ReLU -> Conv -> BN -> ReLU"""
+    """Double convolution block for U-Net"""
     
-    def __init__(self, in_channels, out_channels, dropout=0.0):
-        super().__init__()
+    def __init__(self, in_channels, out_channels):
+        super(DoubleConv, self).__init__()
         self.double_conv = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1),
             nn.BatchNorm2d(out_channels),
             nn.ReLU(inplace=True),
-            nn.Dropout2d(dropout),
-            nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1, bias=False),
+            nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1),
             nn.BatchNorm2d(out_channels),
-            nn.ReLU(inplace=True),
+            nn.ReLU(inplace=True)
         )
-
+    
     def forward(self, x):
         return self.double_conv(x)
 
 
 class Down(nn.Module):
-    """Downscaling with maxpool then double conv"""
+    """Downscaling block with maxpool then double conv"""
     
-    def __init__(self, in_channels, out_channels, dropout=0.0):
-        super().__init__()
+    def __init__(self, in_channels, out_channels):
+        super(Down, self).__init__()
         self.maxpool_conv = nn.Sequential(
             nn.MaxPool2d(2),
-            DoubleConv(in_channels, out_channels, dropout)
+            DoubleConv(in_channels, out_channels)
         )
-
+    
     def forward(self, x):
         return self.maxpool_conv(x)
 
 
 class Up(nn.Module):
-    """Upscaling then double conv"""
+    """Upscaling block with conv transpose then double conv"""
     
-    def __init__(self, in_channels, out_channels, dropout=0.0):
-        super().__init__()
-        self.up = nn.ConvTranspose2d(in_channels, in_channels // 2, kernel_size=2, stride=2)
-        self.conv = DoubleConv(in_channels, out_channels, dropout)
-
+    def __init__(self, in_channels, out_channels):
+        super(Up, self).__init__()
+        self.up = nn.ConvTranspose2d(in_channels, in_channels // 2, 
+                                     kernel_size=2, stride=2)
+        self.conv = DoubleConv(in_channels, out_channels)
+    
     def forward(self, x1, x2):
         x1 = self.up(x1)
         
-        # Handle size mismatch
-        diffY = x2.size()[2] - x1.size()[2]
-        diffX = x2.size()[3] - x1.size()[3]
-        x1 = F.pad(x1, [diffX // 2, diffX - diffX // 2,
-                        diffY // 2, diffY - diffY // 2])
+        # Pad x1 to match x2 size if needed
+        diff_y = x2.size()[2] - x1.size()[2]
+        diff_x = x2.size()[3] - x1.size()[3]
+        
+        x1 = F.pad(x1, [diff_x // 2, diff_x - diff_x // 2,
+                        diff_y // 2, diff_y - diff_y // 2])
         
         # Concatenate along channel axis
         x = torch.cat([x2, x1], dim=1)
         return self.conv(x)
 
 
-class OutConv(nn.Module):
-    """Output convolution"""
-    
-    def __init__(self, in_channels, out_channels):
-        super().__init__()
-        self.conv = nn.Conv2d(in_channels, out_channels, kernel_size=1)
-
-    def forward(self, x):
-        return self.conv(x)
-
-
 class UNet(nn.Module):
     """
-    U-Net architecture for medical image segmentation.
-    
-    Args:
-        in_channels (int): Number of input channels (3 for RGB)
-        out_channels (int): Number of output channels (1 for binary segmentation)
-        features (list): List of feature dimensions for each level
-        dropout (float): Dropout rate
+    U-Net architecture for medical image segmentation
     """
     
-    def __init__(self, in_channels=3, out_channels=1, features=[64, 128, 256, 512], dropout=0.1):
-        super().__init__()
-        self.in_channels = in_channels
-        self.out_channels = out_channels
+    def __init__(self, n_channels=3, n_classes=1):
+        """
+        Args:
+            n_channels: Number of input channels (3 for RGB)
+            n_classes: Number of output classes (1 for binary segmentation)
+        """
+        super(UNet, self).__init__()
+        self.n_channels = n_channels
+        self.n_classes = n_classes
         
         # Encoder
-        self.inc = DoubleConv(in_channels, features[0], dropout)
-        self.down1 = Down(features[0], features[1], dropout)
-        self.down2 = Down(features[1], features[2], dropout)
-        self.down3 = Down(features[2], features[3], dropout)
-        
-        # Bottleneck
-        self.down4 = Down(features[3], features[3] * 2, dropout)
+        self.inc = DoubleConv(n_channels, 64)
+        self.down1 = Down(64, 128)
+        self.down2 = Down(128, 256)
+        self.down3 = Down(256, 512)
+        self.down4 = Down(512, 1024)
         
         # Decoder
-        self.up1 = Up(features[3] * 2, features[3], dropout)
-        self.up2 = Up(features[3], features[2], dropout)
-        self.up3 = Up(features[2], features[1], dropout)
-        self.up4 = Up(features[1], features[0], dropout)
+        self.up1 = Up(1024, 512)
+        self.up2 = Up(512, 256)
+        self.up3 = Up(256, 128)
+        self.up4 = Up(128, 64)
         
         # Output
-        self.outc = OutConv(features[0], out_channels)
-
+        self.outc = nn.Conv2d(64, n_classes, kernel_size=1)
+    
     def forward(self, x):
         # Encoder
         x1 = self.inc(x)
@@ -124,11 +113,49 @@ class UNet(nn.Module):
         logits = self.outc(x)
         return logits
     
-    def predict(self, x, threshold=0.5):
-        """Make prediction with sigmoid activation and thresholding"""
-        self.eval()
+    def predict(self, x):
+        """
+        Predict segmentation mask
+        
+        Args:
+            x: Input tensor (B, C, H, W)
+            
+        Returns:
+            Segmentation mask (B, H, W)
+        """
         with torch.no_grad():
             logits = self.forward(x)
-            probs = torch.sigmoid(logits)
-            masks = (probs > threshold).float()
-        return masks, probs
+            if self.n_classes == 1:
+                # Binary segmentation
+                probs = torch.sigmoid(logits)
+                masks = (probs > 0.5).float()
+            else:
+                # Multi-class segmentation
+                probs = torch.softmax(logits, dim=1)
+                masks = torch.argmax(probs, dim=1)
+            return masks.squeeze(1)
+
+
+def get_unet(n_channels=3, n_classes=1, pretrained_path=None):
+    """
+    Get U-Net model
+    
+    Args:
+        n_channels: Number of input channels
+        n_classes: Number of output classes
+        pretrained_path: Path to pretrained weights
+        
+    Returns:
+        UNet model
+    """
+    model = UNet(n_channels=n_channels, n_classes=n_classes)
+    
+    if pretrained_path and os.path.exists(pretrained_path):
+        try:
+            state_dict = torch.load(pretrained_path, map_location='cpu')
+            model.load_state_dict(state_dict)
+            print(f"Loaded U-Net weights from {pretrained_path}")
+        except Exception as e:
+            print(f"Warning: Could not load U-Net weights: {e}")
+    
+    return model

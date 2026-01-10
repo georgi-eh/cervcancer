@@ -1,338 +1,243 @@
 """
-Main DiagnosisAgent class - AI Agent for Diagnosis Opinion.
+Main Cervical Cancer Diagnosis Agent
 """
+
 import os
-from pathlib import Path
-from typing import Optional, Union, List
+import torch
 import numpy as np
 from PIL import Image
 
-from .config import BETHESDA_CLASSES, MEDICAL_DISCLAIMER, INFERENCE_CONFIG
-from .models import get_device
-from .inference import create_inference_pipeline, DiagnosisResult, visualize_diagnosis_results, save_visualization
-from .reports import generate_report
-from .data import load_image
+from .config import (
+    CLASSIFIER_WEIGHTS, SEGMENTATION_WEIGHTS, DEVICE,
+    RISK_THRESHOLDS, RISK_CATEGORIES, RECOMMENDATIONS,
+    MODEL_INPUT_SIZE
+)
+from .data.preprocessing import ImagePreprocessor
+from .models.classifier import get_classifier
+from .models.unet import get_unet
+from .visualization.overlay import (
+    create_annotated_image, add_risk_info_to_image, save_visualization
+)
+
+
+class DiagnosisResult:
+    """Container for diagnosis results"""
+    
+    def __init__(self, risk_score, risk_category, recommendation, 
+                 annotated_image, probabilities=None):
+        """
+        Args:
+            risk_score: Risk score (0-100)
+            risk_category: Risk category string
+            recommendation: Recommendation string
+            annotated_image: Annotated image (numpy array)
+            probabilities: Class probabilities (optional)
+        """
+        self.risk_score = risk_score
+        self.risk_category = risk_category
+        self.recommendation = recommendation
+        self.annotated_image = annotated_image
+        self.probabilities = probabilities
+    
+    def save_annotated_image(self, output_path):
+        """
+        Save annotated image to file
+        
+        Args:
+            output_path: Path to save image
+        """
+        save_visualization(self.annotated_image, output_path)
+        print(f"Annotated image saved to: {output_path}")
+    
+    def __str__(self):
+        """String representation of diagnosis result"""
+        return f"""
+═══════════════════════════════════════════
+  CERVICAL CANCER RISK ASSESSMENT
+═══════════════════════════════════════════
+  Risk Score:      {int(self.risk_score)}/100
+  Risk Category:   {self.risk_category.upper()}
+  
+  Recommendation:  {self.recommendation}
+                   
+  ⚠️  This is a decision support tool.
+      Final diagnosis must be made by
+      a qualified physician.
+═══════════════════════════════════════════
+"""
 
 
 class DiagnosisAgent:
     """
-    AI Agent for Cervical Cancer Diagnosis Opinion.
+    Cervical Cancer Diagnosis Agent
     
-    This agent analyzes medical images (Pap smear, colposcopy, histopathology)
-    to provide diagnostic opinions based on the Bethesda System classification.
-    
-    Args:
-        segmentation_weights: Path to U-Net segmentation model weights
-        classifier_weights: Path to classification model weights
-        model_name: Classification model architecture ('resnet50' or 'inception_v3')
-        device: Device to run inference on (auto-detect if None)
-    
-    Example:
-        >>> agent = DiagnosisAgent(
-        ...     segmentation_weights="weights/unet_cervical.pth",
-        ...     classifier_weights="weights/resnet50_bethesda.pth"
-        ... )
-        >>> result = agent.analyze_image("patient_sample.png")
-        >>> print(f"Classification: {result.classification}")
-        >>> print(f"Confidence: {result.confidence:.2%}")
+    Analyzes medical images and provides:
+    1. Risk score (0-100)
+    2. Annotated image with highlighted risk regions
+    3. Clinical recommendation
     """
     
-    def __init__(
-        self,
-        segmentation_weights: Optional[str] = None,
-        classifier_weights: Optional[str] = None,
-        model_name: str = 'resnet50',
-        device: Optional[str] = None
-    ):
-        # Store configuration
-        self.model_name = model_name
-        self.class_names = BETHESDA_CLASSES
+    def __init__(self, classifier_weights=None, segmentation_weights=None, 
+                 device=None):
+        """
+        Initialize the diagnosis agent
         
-        # Setup device
+        Args:
+            classifier_weights: Path to classifier weights (optional)
+            segmentation_weights: Path to segmentation weights (optional)
+            device: Device to run models on ('cuda' or 'cpu')
+        """
+        # Set device
         if device is None:
-            self.device = get_device()
+            self.device = torch.device(DEVICE if torch.cuda.is_available() else 'cpu')
         else:
-            import torch
             self.device = torch.device(device)
         
-        # Create inference pipeline
-        self.pipeline = create_inference_pipeline(
-            segmentation_weights=segmentation_weights,
-            classifier_weights=classifier_weights,
-            model_name=model_name,
-            device=self.device
+        print(f"Initializing Diagnosis Agent on device: {self.device}")
+        
+        # Initialize preprocessor
+        self.preprocessor = ImagePreprocessor()
+        
+        # Load models
+        classifier_path = classifier_weights or CLASSIFIER_WEIGHTS
+        segmentation_path = segmentation_weights or SEGMENTATION_WEIGHTS
+        
+        # Initialize classifier
+        self.classifier = get_classifier(pretrained_path=classifier_path)
+        self.classifier.to(self.device)
+        self.classifier.eval()
+        
+        # Initialize segmentation model
+        self.segmentation_model = get_unet(pretrained_path=segmentation_path)
+        self.segmentation_model.to(self.device)
+        self.segmentation_model.eval()
+        
+        print("Diagnosis Agent initialized successfully")
+    
+    def _get_risk_category(self, risk_score):
+        """
+        Get risk category from risk score
+        
+        Args:
+            risk_score: Risk score (0-100)
+            
+        Returns:
+            str: Risk category
+        """
+        for category, (low, high) in RISK_THRESHOLDS.items():
+            if low <= risk_score <= high:
+                return RISK_CATEGORIES[category]
+        return RISK_CATEGORIES['very_high']
+    
+    def _get_recommendation(self, risk_score):
+        """
+        Get recommendation from risk score
+        
+        Args:
+            risk_score: Risk score (0-100)
+            
+        Returns:
+            str: Recommendation
+        """
+        for category, (low, high) in RISK_THRESHOLDS.items():
+            if low <= risk_score <= high:
+                return RECOMMENDATIONS[category]
+        return RECOMMENDATIONS['very_high']
+    
+    def analyze(self, image_path, show_contours=True, show_heatmap=True):
+        """
+        Analyze cervical cancer image
+        
+        Args:
+            image_path: Path to image file (PNG, JPG, TIFF)
+            show_contours: Whether to show contours on annotated image
+            show_heatmap: Whether to show heatmap overlay
+            
+        Returns:
+            DiagnosisResult: Diagnosis results
+        """
+        print(f"Analyzing image: {image_path}")
+        
+        # Load and preprocess image
+        image_tensor, original_image = self.preprocessor.preprocess_from_path(image_path)
+        image_tensor = image_tensor.to(self.device)
+        
+        # Get risk score from classifier
+        with torch.no_grad():
+            risk_score = self.classifier.predict_risk_score(image_tensor)
+            risk_score = risk_score.item()
+            
+            # Get class probabilities
+            probabilities = self.classifier.predict_proba(image_tensor)
+            probabilities = probabilities.cpu().numpy()[0]
+        
+        # Get segmentation mask
+        with torch.no_grad():
+            seg_output = self.segmentation_model(image_tensor)
+            seg_mask = torch.sigmoid(seg_output).cpu().numpy()[0, 0]
+        
+        # Get risk category and recommendation
+        risk_category = self._get_risk_category(risk_score)
+        recommendation = self._get_recommendation(risk_score)
+        
+        # Create annotated image
+        original_array = np.array(original_image)
+        annotated_image = create_annotated_image(
+            original_array, seg_mask, risk_score,
+            show_contours=show_contours,
+            show_heatmap=show_heatmap
         )
         
-        print(f"DiagnosisAgent initialized successfully")
-        print(f"Device: {self.device}")
-        print(f"Classification model: {model_name}")
-        print(MEDICAL_DISCLAIMER)
-    
-    def analyze_image(
-        self,
-        image_path: Union[str, Path],
-        perform_segmentation: bool = True
-    ) -> DiagnosisResult:
-        """
-        Main analysis entry point - analyzes a single medical image.
-        
-        Args:
-            image_path: Path to the image file
-            perform_segmentation: Whether to perform cell/lesion segmentation
-        
-        Returns:
-            DiagnosisResult: Complete diagnosis results including classification,
-                           confidence, segmentation mask, and recommendations
-        
-        Example:
-            >>> result = agent.analyze_image("pap_smear.png")
-            >>> print(result.classification)  # "HSIL"
-            >>> print(result.confidence)      # 0.875
-        """
-        return self.pipeline.analyze_image(
-            image_path=str(image_path),
-            perform_segmentation=perform_segmentation
+        # Add risk info to image
+        annotated_image = add_risk_info_to_image(
+            annotated_image, risk_score, risk_category, recommendation
         )
-    
-    def segment_cells(self, image: Union[str, Path, np.ndarray, Image.Image]) -> np.ndarray:
-        """
-        Perform cell/lesion segmentation on an image.
         
-        Args:
-            image: Input image (path, numpy array, or PIL Image)
+        # Create result object
+        result = DiagnosisResult(
+            risk_score=risk_score,
+            risk_category=risk_category,
+            recommendation=recommendation,
+            annotated_image=annotated_image,
+            probabilities=probabilities
+        )
         
-        Returns:
-            numpy.ndarray: Binary segmentation mask
-        
-        Example:
-            >>> mask = agent.segment_cells("sample.png")
-            >>> print(mask.shape)  # (height, width)
-        """
-        from .data import preprocess_for_model
-        
-        # Preprocess image
-        image_tensor = preprocess_for_model(image)
-        
-        # Get segmentation
-        mask, _ = self.pipeline.segment_cells(image_tensor)
-        
-        return mask
-    
-    def classify_cells(self, image: Union[str, Path, np.ndarray, Image.Image]) -> dict:
-        """
-        Classify cells according to the Bethesda System.
-        
-        Args:
-            image: Input image (path, numpy array, or PIL Image)
-        
-        Returns:
-            dict: Classification results with class names and probabilities
-        
-        Example:
-            >>> result = agent.classify_cells("sample.png")
-            >>> print(result['classification'])  # "HSIL"
-            >>> print(result['confidence'])      # 0.875
-            >>> print(result['all_probabilities'])  # {'NILM': 0.02, 'ASC-US': 0.03, ...}
-        """
-        from .data import preprocess_for_model
-        
-        # Preprocess image
-        image_tensor = preprocess_for_model(image)
-        
-        # Get classification
-        probabilities = self.pipeline.classify_cells(image_tensor)
-        
-        # Format results
-        predicted_idx = np.argmax(probabilities)
-        
-        result = {
-            'classification': self.class_names[predicted_idx],
-            'confidence': float(probabilities[predicted_idx]),
-            'all_probabilities': {
-                class_name: float(prob)
-                for class_name, prob in zip(self.class_names, probabilities)
-            }
-        }
+        print(f"Analysis complete - Risk Score: {int(risk_score)}/100")
         
         return result
     
-    def generate_report(
-        self,
-        analysis_results: DiagnosisResult,
-        patient_info: Optional[dict] = None,
-        physician_info: Optional[dict] = None,
-        output_format: str = 'text'
-    ) -> str:
+    def batch_analyze(self, image_paths, output_dir=None):
         """
-        Generate a structured diagnosis report.
+        Analyze multiple images
         
         Args:
-            analysis_results: DiagnosisResult from analyze_image()
-            patient_info: Optional patient information dictionary
-            physician_info: Optional physician information dictionary
-            output_format: Report format ('text' or 'pdf')
-        
-        Returns:
-            str: Report content (text) or path to saved file (pdf)
-        
-        Example:
-            >>> result = agent.analyze_image("sample.png")
-            >>> report = agent.generate_report(result)
-            >>> print(report)
-        """
-        report = generate_report(
-            analysis_results,
-            patient_info=patient_info,
-            physician_info=physician_info
-        )
-        
-        if output_format == 'text':
-            return report.generate_text_report()
-        else:
-            raise ValueError(f"Unsupported format: {output_format}. Use 'text'.")
-    
-    def save_report(
-        self,
-        analysis_results: DiagnosisResult,
-        save_path: Union[str, Path],
-        patient_info: Optional[dict] = None,
-        physician_info: Optional[dict] = None
-    ):
-        """
-        Generate and save a diagnosis report to file.
-        
-        Args:
-            analysis_results: DiagnosisResult from analyze_image()
-            save_path: Path to save the report
-            patient_info: Optional patient information dictionary
-            physician_info: Optional physician information dictionary
-        
-        Example:
-            >>> result = agent.analyze_image("sample.png")
-            >>> agent.save_report(result, "diagnosis_report.pdf")
-        """
-        report = generate_report(
-            analysis_results,
-            patient_info=patient_info,
-            physician_info=physician_info
-        )
-        
-        save_path = Path(save_path)
-        
-        if save_path.suffix == '.pdf':
-            report.save_pdf(str(save_path))
-        elif save_path.suffix == '.txt':
-            report.save_text(str(save_path))
-        else:
-            raise ValueError(f"Unsupported file format: {save_path.suffix}. Use .pdf or .txt")
-    
-    def get_biopsy_recommendation(
-        self,
-        classification: str,
-        confidence: float
-    ) -> dict:
-        """
-        Get biopsy recommendation based on classification and confidence.
-        
-        Args:
-            classification: Predicted class (Bethesda System)
-            confidence: Prediction confidence (0-1)
-        
-        Returns:
-            dict: Biopsy recommendation with reasoning
-        
-        Example:
-            >>> rec = agent.get_biopsy_recommendation("HSIL", 0.875)
-            >>> print(rec['recommended'])  # True
-            >>> print(rec['reason'])
-        """
-        recommended = self.pipeline._recommend_biopsy(classification, confidence)
-        
-        # Generate reasoning
-        if recommended:
-            if classification in INFERENCE_CONFIG['high_risk_classes']:
-                reason = (
-                    f"{classification} is a high-risk classification. "
-                    f"Biopsy is recommended for further investigation "
-                    f"(confidence: {confidence*100:.1f}%)."
-                )
-            else:
-                reason = (
-                    f"Borderline classification ({classification}) with high confidence "
-                    f"({confidence*100:.1f}%). Biopsy recommended for confirmation."
-                )
-        else:
-            reason = (
-                f"Classification ({classification}) with confidence {confidence*100:.1f}% "
-                f"does not warrant immediate biopsy. Standard follow-up recommended."
-            )
-        
-        return {
-            'recommended': recommended,
-            'classification': classification,
-            'confidence': confidence,
-            'reason': reason
-        }
-    
-    def visualize_results(
-        self,
-        analysis_results: DiagnosisResult,
-        save_path: Optional[Union[str, Path]] = None
-    ):
-        """
-        Visualize analysis results with segmentation and classification.
-        
-        Args:
-            analysis_results: DiagnosisResult from analyze_image()
-            save_path: Optional path to save visualization
-        
-        Returns:
-            matplotlib.figure.Figure: Visualization figure
-        
-        Example:
-            >>> result = agent.analyze_image("sample.png")
-            >>> agent.visualize_results(result, save_path="annotated_image.png")
-        """
-        # Load original image
-        image = load_image(analysis_results.image_path)
-        
-        # Create visualization
-        fig = visualize_diagnosis_results(
-            image=image,
-            segmentation_mask=analysis_results.segmentation_mask or np.zeros_like(image[:, :, 0]),
-            classification_probs=analysis_results.all_probabilities,
-            class_names=self.class_names,
-            biopsy_recommended=analysis_results.biopsy_recommended
-        )
-        
-        # Save if requested
-        if save_path:
-            save_visualization(fig, str(save_path))
-        
-        return fig
-    
-    def batch_analyze(
-        self,
-        image_paths: List[Union[str, Path]],
-        perform_segmentation: bool = True
-    ) -> List[DiagnosisResult]:
-        """
-        Analyze multiple images in batch.
-        
-        Args:
-            image_paths: List of image file paths
-            perform_segmentation: Whether to perform segmentation
-        
+            image_paths: List of image paths
+            output_dir: Directory to save annotated images (optional)
+            
         Returns:
             list: List of DiagnosisResult objects
-        
-        Example:
-            >>> images = ["sample1.png", "sample2.png", "sample3.png"]
-            >>> results = agent.batch_analyze(images)
-            >>> for result in results:
-            ...     print(f"{result.image_path}: {result.classification}")
         """
-        return self.pipeline.analyze_batch(
-            image_paths=[str(p) for p in image_paths],
-            perform_segmentation=perform_segmentation
-        )
+        results = []
+        
+        for i, image_path in enumerate(image_paths):
+            print(f"\n[{i+1}/{len(image_paths)}] Processing: {image_path}")
+            
+            try:
+                result = self.analyze(image_path)
+                results.append(result)
+                
+                # Save annotated image if output_dir provided
+                if output_dir:
+                    os.makedirs(output_dir, exist_ok=True)
+                    basename = os.path.basename(image_path)
+                    name, ext = os.path.splitext(basename)
+                    output_path = os.path.join(output_dir, f"{name}_annotated{ext}")
+                    result.save_annotated_image(output_path)
+                    
+            except Exception as e:
+                print(f"Error processing {image_path}: {e}")
+                results.append(None)
+        
+        print(f"\n✓ Batch analysis complete: {len(results)} images processed")
+        
+        return results

@@ -16,58 +16,52 @@ parts/
 sdist/
 var/
 wheels/
-pip-wheel-metadata/
-share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-MANIFEST
 
 # Virtual environments
 venv/
 env/
 ENV/
-env.bak/
-venv.bak/
 
-# PyTorch
-*.pth
-*.pt
-checkpoints/
-weights/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IDEs
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# OS
-.DS_Store
-Thumbs.db
+# Jupyter Notebook
+.ipynb_checkpoints
 
-# Data and outputs
-data/raw/
-data/processed/
-outputs/
+# PyTorch
+*.pth
+*.pt
+
+# Data
+data/
+datasets/
+*.csv
+*.h5
+
+# Outputs
+output/
 results/
 *.png
 *.jpg
 *.jpeg
-*.pdf
-*.csv
-*.h5
+*.tiff
+!examples/*.png
 
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
+# Logs
+*.log
 
-# Environment
-.env
-.env.local
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp/
+temp/
+*.tmp
