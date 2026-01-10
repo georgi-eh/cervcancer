@@ -10,8 +10,10 @@ import torch.optim as optim
 from tqdm import tqdm
 import sys
 
-# Add parent directory to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+# Add parent directory to path to allow running from anywhere
+script_dir = os.path.dirname(os.path.abspath(__file__))
+parent_dir = os.path.dirname(os.path.dirname(script_dir))
+sys.path.insert(0, parent_dir)
 
 from diagnosis_agent.config import (
     NUM_EPOCHS, LEARNING_RATE, BATCH_SIZE, DEVICE, WEIGHTS_DIR

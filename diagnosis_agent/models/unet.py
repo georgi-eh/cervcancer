@@ -2,6 +2,7 @@
 U-Net model for segmentation and localization of suspicious regions
 """
 
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -158,6 +159,3 @@ def get_unet(n_channels=3, n_classes=1, pretrained_path=None):
             print(f"Warning: Could not load U-Net weights: {e}")
     
     return model
-
-
-import os

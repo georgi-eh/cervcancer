@@ -2,6 +2,7 @@
 ResNet-based classifier for cervical cancer risk scoring
 """
 
+import os
 import torch
 import torch.nn as nn
 import torchvision.models as models
@@ -25,7 +26,12 @@ class CervicalCancerClassifier(nn.Module):
         self.num_classes = num_classes
         
         # Load pretrained ResNet50
-        self.resnet = models.resnet50(pretrained=pretrained)
+        if pretrained:
+            # Use weights parameter instead of deprecated pretrained
+            from torchvision.models import ResNet50_Weights
+            self.resnet = models.resnet50(weights=ResNet50_Weights.IMAGENET1K_V1)
+        else:
+            self.resnet = models.resnet50(weights=None)
         
         # Replace final fully connected layer
         num_features = self.resnet.fc.in_features
@@ -124,6 +130,3 @@ def get_classifier(num_classes=NUM_CLASSES, pretrained_path=None):
             print(f"Warning: Could not load classifier weights: {e}")
     
     return model
-
-
-import os
