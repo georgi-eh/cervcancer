@@ -202,6 +202,67 @@ print(f"Cancer: {result.probabilities[3]:.2%}")
 
 See [requirements.txt](requirements.txt) for complete list.
 
+## Web UI
+
+A simple web interface is available for easy image upload and analysis.
+
+### Run Locally
+
+```bash
+# Install web dependencies
+pip install -r requirements-web.txt
+
+# Run the Streamlit app
+streamlit run app.py
+```
+
+The app will open in your browser at `http://localhost:8501`
+
+### Features
+
+- **Drag & drop image upload** - Easy file selection for PNG/JPG images
+- **Real-time analysis** - Instant risk assessment with visual feedback
+- **Side-by-side comparison** - Original vs annotated images
+- **Color-coded risk levels** - Clear visual indicators (green → red)
+- **Clinical recommendations** - Evidence-based next steps
+- **Download results** - Save annotated images
+
+### Deploy to Render
+
+1. Fork this repository
+2. Sign up at [Render](https://render.com)
+3. Create a new Web Service
+4. Connect your GitHub repository
+5. Render will automatically detect `render.yaml` and deploy
+
+Alternative deployment using the Render dashboard:
+- **Build Command**: `pip install -r requirements-web.txt`
+- **Start Command**: `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`
+
+### Deploy to Heroku
+
+```bash
+# Login to Heroku
+heroku login
+
+# Create new app
+heroku create your-app-name
+
+# Deploy
+git push heroku main
+```
+
+The `Procfile` and `runtime.txt` are already configured for Heroku deployment.
+
+### Demo Mode
+
+The web UI includes a **demo mode** that works without trained model weights:
+- Generates simulated risk scores
+- Creates example heatmap overlays
+- Demonstrates the complete user interface
+
+This allows you to preview the system before training models or deploying with real weights.
+
 ## Demo
 
 Run the demo script to see example usage:
