@@ -110,6 +110,12 @@ if uploaded_file:
             # Create simple heatmap overlay
             img_array = np.array(image)
             
+            # Ensure image is RGB (convert grayscale to RGB if needed)
+            if len(img_array.shape) == 2:
+                img_array = np.stack([img_array] * 3, axis=-1)
+            elif img_array.shape[2] == 4:  # RGBA
+                img_array = img_array[:, :, :3]
+            
             # Create a random heat pattern
             h, w = img_array.shape[:2]
             heatmap = np.zeros((h, w), dtype=np.float32)
@@ -198,12 +204,6 @@ if uploaded_file:
     
     # Risk level indicator
     st.markdown("### Risk Level Indicator")
-    progress_color = {
-        "green": 0.2,
-        "orange": 0.5,
-        "red": 0.8,
-        "darkred": 1.0
-    }
     st.progress(risk_score / 100, text=f"{int(risk_score)}% Risk Score")
     
     # Additional information
