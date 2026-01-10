@@ -158,6 +158,8 @@ def train_segmentation(train_loader, val_loader, num_epochs=NUM_EPOCHS,
         # Training phase
         model.train()
         train_loss = 0.0
+        skipped_batches = 0
+        processed_batches = 0
         
         pbar = tqdm(train_loader, desc=f"Epoch {epoch+1}/{num_epochs} [Train]")
         for batch in pbar:
@@ -165,6 +167,7 @@ def train_segmentation(train_loader, val_loader, num_epochs=NUM_EPOCHS,
             
             # Skip if no masks available
             if 'mask' not in batch:
+                skipped_batches += 1
                 continue
             
             masks = batch['mask'].to(device).float().unsqueeze(1)
@@ -179,13 +182,22 @@ def train_segmentation(train_loader, val_loader, num_epochs=NUM_EPOCHS,
             optimizer.step()
             
             train_loss += loss.item()
+            processed_batches += 1
             pbar.set_postfix({'loss': f'{loss.item():.4f}'})
         
-        train_loss /= len(train_loader)
+        if processed_batches == 0:
+            print(f"  Warning: No batches with masks in epoch {epoch+1}")
+            continue
+        
+        train_loss /= processed_batches
+        
+        if skipped_batches > 0:
+            print(f"  Note: Skipped {skipped_batches} batches without masks")
         
         # Validation phase
         model.eval()
         val_loss = 0.0
+        val_batches = 0
         
         with torch.no_grad():
             for batch in tqdm(val_loader, desc=f"Epoch {epoch+1}/{num_epochs} [Val]"):
@@ -198,8 +210,13 @@ def train_segmentation(train_loader, val_loader, num_epochs=NUM_EPOCHS,
                 outputs = model(images)
                 loss = criterion(outputs, masks)
                 val_loss += loss.item()
+                val_batches += 1
         
-        val_loss /= len(val_loader)
+        if val_batches == 0:
+            print(f"  Warning: No validation batches with masks in epoch {epoch+1}")
+            continue
+        
+        val_loss /= val_batches
         
         # Learning rate scheduling
         scheduler.step(val_loss)

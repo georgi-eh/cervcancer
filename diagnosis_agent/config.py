@@ -33,6 +33,9 @@ RECOMMENDATIONS = {
     'very_high': 'Immediate colposcopy and biopsy recommended'
 }
 
+# Risk Weights for Classes (Normal, LSIL, HSIL, Cancer)
+RISK_WEIGHTS = [0.0, 30.0, 70.0, 100.0]
+
 # Visualization Configuration
 OVERLAY_ALPHA = 0.4  # Transparency for heatmap overlay
 COLORMAP = 'jet'  # Colormap for heatmap (jet, hot, etc.)

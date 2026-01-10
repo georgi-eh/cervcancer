@@ -13,6 +13,9 @@ from ..config import (
     RISK_THRESHOLDS
 )
 
+# Small epsilon value to prevent division by zero
+EPSILON = 1e-8
+
 
 def create_heatmap(segmentation_mask, colormap=COLORMAP):
     """
@@ -27,7 +30,7 @@ def create_heatmap(segmentation_mask, colormap=COLORMAP):
     """
     # Normalize mask to 0-1
     mask_norm = (segmentation_mask - segmentation_mask.min()) / \
-                (segmentation_mask.max() - segmentation_mask.min() + 1e-8)
+                (segmentation_mask.max() - segmentation_mask.min() + EPSILON)
     
     # Apply colormap
     cmap = cm.get_cmap(colormap)

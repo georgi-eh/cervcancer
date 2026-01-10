@@ -6,8 +6,9 @@ import os
 import torch
 import torch.nn as nn
 import torchvision.models as models
+from torchvision.models import ResNet50_Weights
 
-from ..config import NUM_CLASSES
+from ..config import NUM_CLASSES, RISK_WEIGHTS
 
 
 class CervicalCancerClassifier(nn.Module):
@@ -28,7 +29,6 @@ class CervicalCancerClassifier(nn.Module):
         # Load pretrained ResNet50
         if pretrained:
             # Use weights parameter instead of deprecated pretrained
-            from torchvision.models import ResNet50_Weights
             self.resnet = models.resnet50(weights=ResNet50_Weights.IMAGENET1K_V1)
         else:
             self.resnet = models.resnet50(weights=None)
@@ -83,9 +83,8 @@ class CervicalCancerClassifier(nn.Module):
         probs = self.predict_proba(x)
         
         # Calculate risk score based on class probabilities
-        # Risk weights: Normal=0, LSIL=30, HSIL=70, Cancer=100
-        risk_weights = torch.tensor([0.0, 30.0, 70.0, 100.0], 
-                                    device=probs.device)
+        # Risk weights defined in config: Normal=0, LSIL=30, HSIL=70, Cancer=100
+        risk_weights = torch.tensor(RISK_WEIGHTS, device=probs.device)
         
         # Weighted sum of probabilities
         risk_scores = torch.sum(probs * risk_weights.unsqueeze(0), dim=1)
