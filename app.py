@@ -79,11 +79,8 @@ if uploaded_file:
             # Try to use real model
             from diagnosis_agent import DiagnosisAgent
             
-            # Validate file extension
-            allowed_extensions = ['png', 'jpg', 'jpeg']
+            # Get file extension for temporary file (already validated by Streamlit uploader)
             file_ext = uploaded_file.name.split('.')[-1].lower()
-            if file_ext not in allowed_extensions:
-                raise ValueError(f"Invalid file extension: {file_ext}")
             
             # Create secure temporary file
             with tempfile.NamedTemporaryFile(delete=False, suffix=f'.{file_ext}') as tmp_file:
@@ -118,11 +115,11 @@ if uploaded_file:
             
             # Add some "hot spots" based on risk score
             num_spots = max(1, int(risk_score / 30))
+            margin_y = h // HEATMAP_POSITION_MARGIN
+            margin_x = w // HEATMAP_POSITION_MARGIN
             for _ in range(num_spots):
-                y = np.random.randint(h // HEATMAP_POSITION_MARGIN, 
-                                     (HEATMAP_POSITION_MARGIN - 1) * h // HEATMAP_POSITION_MARGIN)
-                x = np.random.randint(w // HEATMAP_POSITION_MARGIN, 
-                                     (HEATMAP_POSITION_MARGIN - 1) * w // HEATMAP_POSITION_MARGIN)
+                y = np.random.randint(margin_y, h - margin_y)
+                x = np.random.randint(margin_x, w - margin_x)
                 size = np.random.randint(HEATMAP_MIN_HOTSPOT_SIZE, HEATMAP_MAX_HOTSPOT_SIZE)
                 
                 yy, xx = np.ogrid[:h, :w]
