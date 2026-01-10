@@ -80,7 +80,8 @@ if uploaded_file:
             from diagnosis_agent import DiagnosisAgent
             
             # Get file extension for temporary file (already validated by Streamlit uploader)
-            file_ext = uploaded_file.name.split('.')[-1].lower()
+            file_parts = uploaded_file.name.split('.')
+            file_ext = file_parts[-1].lower() if len(file_parts) > 1 else 'png'
             
             # Create secure temporary file
             with tempfile.NamedTemporaryFile(delete=False, suffix=f'.{file_ext}') as tmp_file:
